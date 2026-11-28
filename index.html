@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>直述句與複述句大挑戰</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Tone.js 用於生成清脆的遊戲音效（無外部音檔依賴） -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- 載入 Google Fonts 繁體中文圓體與清晰字體 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Zen Maru Gothic', 'Noto Sans TC', sans-serif;
+            background: linear-gradient(135deg, #FEF9C3 0%, #E0F2FE 50%, #FCE7F3 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+            user-select: none;
+        }
+
+        /* 遊戲卡片立體陰影與動畫 */
+        .game-card {
+            box-shadow: 0 12px 30px -5px rgba(59, 130, 246, 0.15), 0 8px 10px -6px rgba(59, 130, 246, 0.1);
+            border: 4px solid #ffffff;
+        }
+
+        /* 3D 糖果按鈕效果 */
+        .btn-candy {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.18);
+        }
+        .btn-candy:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 7px 0 rgba(0, 0, 0, 0.18);
+        }
+        .btn-candy:active:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18);
+        }
+
+        /* 答錯晃動動畫 */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px); }
+            40% { transform: translateX(8px); }
+            60% { transform: translateX(-6px); }
+            80% { transform: translateX(6px); }
+        }
+        .animate-shake {
+            animation: shake 0.45s ease-in-out;
+        }
+
+        /* 彈跳出現動畫 */
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.9) translateY(10px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-pop-in {
+            animation: popIn 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        /* 喇叭播放音波動畫 */
+        @keyframes pulseRing {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.6); }
+            70% { transform: scale(1.05); box-shadow: 0 0 0 10px rgba(59, 130, 246, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+        }
+        .speaking-active {
+            animation: pulseRing 1s infinite;
+            background-color: #2563EB !important;
+            color: white !important;
+        }
+
+        /* 彩帶特效畫布 */
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        /* 漂浮背景裝飾 */
+        .floating-blob {
+            animation: float 6s ease-in-out infinite;
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-12px) rotate(3deg); }
+        }
+    </style>
+</head>
+<body class="text-slate-800 flex flex-col items-center justify-between p-3 sm:p-6">
+
+    <!-- 慶祝彩帶畫布 -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- 頂部狀態與計分欄 -->
+    <header class="w-full max-w-4xl bg-white/90 backdrop-blur-md rounded-3xl px-4 py-3 sm:px-6 sm:py-4 shadow-md border-2 border-sky-100 flex flex-wrap items-center justify-between gap-3 mb-4 z-10">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-white text-xl sm:text-2xl font-black shadow-inner">
+                語
+            </div>
+            <div>
+                <h1 class="text-lg sm:text-2xl font-black text-sky-900 tracking-wide">直述句與複述句大挑戰</h1>
+                <p id="stage-subtitle" class="text-xs sm:text-sm font-bold text-sky-600">第一關：知識重溫</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-4 ml-auto">
+            <!-- 關卡進度膠囊 -->
+            <div id="progress-badge" class="bg-sky-100 text-sky-800 px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl font-bold text-xs sm:text-base flex items-center gap-1.5 border border-sky-200">
+                <span>📍</span>
+                <span id="progress-text">準備階段</span>
+            </div>
+            <!-- 即時得分膠囊 -->
+            <div class="bg-amber-100 text-amber-900 px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl font-black text-sm sm:text-lg flex items-center gap-1.5 border-2 border-amber-300 shadow-sm">
+                <span>⭐</span>
+                <span>得分：<span id="score-display" class="text-orange-600 text-base sm:text-xl">0</span> / 100 分</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主遊戲舞台區 -->
+    <main id="game-container" class="w-full max-w-4xl flex-grow flex items-center justify-center my-auto z-10">
+        <!-- 動態內容將由 JavaScript 渲染至此 -->
+    </main>
+
+    <!-- 頁尾小提示 -->
+    <footer class="w-full max-w-4xl text-center text-xs sm:text-sm text-slate-500 mt-4 font-medium">
+        點擊題目旁的喇叭按鈕，可以聆聽廣東話或普通話朗讀喔！
+    </footer>
+
+    <script>
+        // ==========================================
+        // 1. 音效系統 (使用 Tone.js 合成，無外部依賴)
+        // ==========================================
+        const SoundFX = {
+            initialized: false,
+            synth: null,
+            init() {
+                if (this.initialized) return;
+                try {
+                    this.synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                    this.synth.volume.value = -8;
+                    this.initialized = true;
+                } catch (e) {
+                    console.warn("Audio init skipped:", e);
+                }
+            },
+            playClick() {
+                this.init();
+                if (!this.synth) return;
+                if (Tone.context.state !== 'running') Tone.start();
+                this.synth.triggerAttackRelease("C5", "32n");
+            },
+            playCorrect() {
+                this.init();
+                if (!this.synth) return;
+                if (Tone.context.state !== 'running') Tone.start();
+                const now = Tone.now();
+                this.synth.triggerAttackRelease("C5", "16n", now);
+                this.synth.triggerAttackRelease("E5", "16n", now + 0.08);
+                this.synth.triggerAttackRelease("G5", "16n", now + 0.16);
+                this.synth.triggerAttackRelease("C6", "8n", now + 0.24);
+            },
+            playWrong() {
+                this.init();
+                if (!this.synth) return;
+                if (Tone.context.state !== 'running') Tone.start();
+                const now = Tone.now();
+                this.synth.triggerAttackRelease("E3", "16n", now);
+                this.synth.triggerAttackRelease("C3", "8n", now + 0.12);
+            },
+            playFanfare() {
+                this.init();
+                if (!this.synth) return;
+                if (Tone.context.state !== 'running') Tone.start();
+                const now = Tone.now();
+                const notes = ["C5", "E5", "G5", "C6", "G5", "C6"];
+                const times = [0, 0.1, 0.2, 0.3, 0.45, 0.6];
+                notes.forEach((n, i) => {
+                    this.synth.triggerAttackRelease(n, "16n", now + times[i]);
+                });
+            }
+        };
+
+        // ==========================================
+        // 2. 語音朗讀系統 (Web Speech API)
+        // ==========================================
+        const VoiceReader = {
+            speak(text, langCode, btnElement) {
+                SoundFX.playClick();
+                if (!('speechSynthesis' in window)) {
+                    this.showToast("你的瀏覽器暫不支援語音朗讀功能喔！");
+                    return;
+                }
+
+                // 停止目前正在播放的語音
+                window.speechSynthesis.cancel();
+                document.querySelectorAll('.voice-btn').forEach(b => b.classList.remove('speaking-active'));
+
+                // 清理引號以便語音自然朗讀
+                const cleanText = text.replace(/[「」『』]/g, '');
+                const utterance = new SpeechSynthesisUtterance(cleanText);
+                utterance.lang = langCode; // 'zh-HK' 或 'zh-CN'
+                utterance.rate = 0.92; // 適合小學生的清晰語速
+                utterance.pitch = 1.05;
+
+                // 嘗試匹配最適合的語音包
+                const voices = window.speechSynthesis.getVoices();
+                if (voices.length > 0) {
+                    const exactMatch = voices.find(v => v.lang.toLowerCase().includes(langCode.toLowerCase()));
+                    if (exactMatch) utterance.voice = exactMatch;
+                }
+
+                if (btnElement) {
+                    btnElement.classList.add('speaking-active');
+                    utterance.onend = () => btnElement.classList.remove('speaking-active');
+                    utterance.onerror = () => btnElement.classList.remove('speaking-active');
+                }
+
+                window.speechSynthesis.speak(utterance);
+            },
+            showToast(msg) {
+                const toast = document.createElement('div');
+                toast.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-5 py-3 rounded-2xl shadow-xl z-50 text-sm font-bold animate-pop-in';
+                toast.textContent = msg;
+                document.body.appendChild(toast);
+                setTimeout(() => toast.remove(), 2500);
+            }
+        };
+
+        // 預載入語音列表
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.getVoices();
+            window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+        }
+
+        // ==========================================
+        // 3. 彩色兒童 SVG 插畫庫 (嚴格無任何文字與對話框)
+        // ==========================================
+        const Illustrations = {
+            // 第一關 & 結算：宋代小神童文彥博
+            wenYanbo: () => `
+                <svg viewBox="0 0 240 240" class="w-44 h-44 sm:w-56 sm:h-56 mx-auto floating-blob drop-shadow-md">
+                    <defs>
+                        <linearGradient id="bgCircle" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" stop-color="#FEF3C7"/>
+                            <stop offset="100%" stop-color="#FDE68A"/>
+                        </linearGradient>
+                        <linearGradient id="robeGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#3B82F6"/>
+                            <stop offset="100%" stop-color="#1D4ED8"/>
+                        </linearGradient>
+                    </defs>
+                    <!-- 背景圓圈與祥雲 -->
+                    <circle cx="120" cy="120" r="110" fill="url(#bgCircle)" stroke="#F59E0B" stroke-width="4"/>
+                    <circle cx="50" cy="60" r="12" fill="#FFFFFF" opacity="0.7"/>
+                    <circle cx="62" cy="60" r="15" fill="#FFFFFF" opacity="0.7"/>
+                    <circle cx="185" cy="75" r="10" fill="#FFFFFF" opacity="0.7"/>
+                    <circle cx="195" cy="75" r="13" fill="#FFFFFF" opacity="0.7"/>
+
+                    <!-- 身體：宋代藍色書生袍 -->
+                    <path d="M65 215 C65 165, 175 165, 175 215 Z" fill="url(#robeGrad)"/>
+                    <!-- 白色交領 -->
+                    <path d="M100 168 L120 198 L140 168 L130 164 L120 182 L110 164 Z" fill="#FFFFFF"/>
+                    <!-- 腰帶 -->
+                    <rect x="82" y="196" width="76" height="10" rx="5" fill="#F59E0B"/>
+
+                    <!-- 雙耳 -->
+                    <circle cx="76" cy="122" r="11" fill="#FDBA74"/>
+                    <circle cx="164" cy="122" r="11" fill="#FDBA74"/>
+
+                    <!-- 頭部 -->
+                    <circle cx="120" cy="118" r="44" fill="#FED7AA"/>
+                    
+                    <!-- 宋代小儒巾 (書生帽) -->
+                    <path d="M76 102 C76 62, 164 62, 164 102 Z" fill="#1E293B"/>
+                    <rect x="72" y="96" width="96" height="12" rx="6" fill="#334155"/>
+                    <!-- 帽飾玉佩 -->
+                    <circle cx="120" cy="84" r="6" fill="#34D399" stroke="#FBBF24" stroke-width="2"/>
+                    <!-- 飄帶 -->
+                    <path d="M74 102 Q58 118 64 136" stroke="#1E293B" stroke-width="5" fill="none" stroke-linecap="round"/>
+                    <path d="M166 102 Q182 118 176 136" stroke="#1E293B" stroke-width="5" fill="none" stroke-linecap="round"/>
+
+                    <!-- 臉部表情：彎彎笑眼與紅潤臉頰 -->
+                    <path d="M98 116 Q105 108 112 116" stroke="#1E293B" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+                    <path d="M128 116 Q135 108 142 116" stroke="#1E293B" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+                    <circle cx="93" cy="126" r="6" fill="#FB7185" opacity="0.5"/>
+                    <circle cx="147" cy="126" r="6" fill="#FB7185" opacity="0.5"/>
+                    <!-- 開心微笑 -->
+                    <path d="M110 132 Q120 144 130 132" stroke="#9A3412" stroke-width="3" fill="#FCA5A5" stroke-linecap="round"/>
+
+                    <!-- 手持竹簡書卷 -->
+                    <g transform="translate(132, 162) rotate(-12)">
+                        <rect x="0" y="0" width="44" height="32" rx="4" fill="#FEF08A" stroke="#CA8A04" stroke-width="2.5"/>
+                        <line x1="11" y1="2" x2="11" y2="30" stroke="#CA8A04" stroke-width="1.5"/>
+                        <line x1="22" y1="2" x2="22" y2="30" stroke="#CA8A04" stroke-width="1.5"/>
+                        <line x1="33" y1="2" x2="33" y2="30" stroke="#CA8A04" stroke-width="1.5"/>
+                        <circle cx="22" cy="16" r="5" fill="#EF4444"/>
+                    </g>
+                    <!-- 小手 -->
+                    <circle cx="135" cy="182" r="9" fill="#FED7AA"/>
+                </svg>
+            `,
+
+            // 第二關 第1題：弟弟向爸爸媽媽說晚安，然後回房間睡覺（溫馨夜晚臥室門口）
+            q2_1: () => `
+                <svg viewBox="0 0 360 210" class="w-full max-w-md h-44 sm:h-52 mx-auto rounded-2xl shadow-inner border-2 border-indigo-100">
+                    <!-- 夜晚室內背景 -->
+                    <rect width="360" height="210" fill="#1E1B4B"/>
+                    <!-- 牆壁下半部 -->
+                    <rect y="145" width="360" height="65" fill="#312E81"/>
+                    <!-- 窗戶與月亮星星 -->
+                    <rect x="25" y="25" width="75" height="75" rx="8" fill="#0F172A" stroke="#818CF8" stroke-width="4"/>
+                    <line x1="62.5" y1="25" x2="62.5" y2="100" stroke="#818CF8" stroke-width="3"/>
+                    <line x1="25" y1="62.5" x2="100" y2="62.5" stroke="#818CF8" stroke-width="3"/>
+                    <circle cx="46" cy="46" r="10" fill="#FDE047"/>
+                    <circle cx="51" cy="43" r="8" fill="#0F172A"/>
+                    <circle cx="82" cy="45" r="2.5" fill="#FEF08A"/>
+                    <circle cx="78" cy="80" r="2" fill="#FEF08A"/>
+
+                    <!-- 右側暖黃燈光的臥室門框 -->
+                    <rect x="245" y="30" width="90" height="165" rx="6" fill="#FEF3C7" stroke="#D97706" stroke-width="4"/>
+                    <!-- 門內的小床一角 -->
+                    <rect x="275" y="135" width="58" height="58" rx="6" fill="#60A5FA"/>
+                    <rect x="280" y="125" width="28" height="14" rx="5" fill="#FFFFFF"/>
+
+                    <!-- 爸爸 (左側) -->
+                    <g transform="translate(125, 65)">
+                        <rect x="-18" y="45" width="36" height="75" rx="12" fill="#0284C7"/>
+                        <circle cx="0" cy="24" r="20" fill="#FED7AA"/>
+                        <path d="M-20 20 C-20 2, 20 2, 20 20 Z" fill="#1E293B"/>
+                        <path d="M-8 22 Q-5 19 -2 22" stroke="#1E293B" stroke-width="2" fill="none"/>
+                        <path d="M2 22 Q5 19 8 22" stroke="#1E293B" stroke-width="2" fill="none"/>
+                        <path d="M-5 31 Q0 36 5 31" stroke="#9A3412" stroke-width="2" fill="none" stroke-linecap="round"/>
+                    </g>
+
+                    <!-- 媽媽 (中間) -->
+                    <g transform="translate(175, 72)">
+                        <path d="M-18 42 L18 42 L24 112 L-24 112 Z" fill="#F472B6"/>
+                        <circle cx="0" cy="22" r="18" fill="#FED7AA"/>
+                        <path d="M-20 24 C-22 2, 22 2, 20 24 L22 42 L-22 42 Z" fill="#451A03"/>
+                        <circle cx="0" cy="24" r="16" fill="#FED7AA"/>
+                        <path d="M-7 21 Q-4 18 -1 21" stroke="#1E293B" stroke-width="2" fill="none"/>
+                        <path d="M1 21 Q4 18 7 21" stroke="#1E293B" stroke-width="2" fill="none"/>
+                        <path d="M-4 29 Q0 34 4 29" stroke="#9A3412" stroke-width="2" fill="none" stroke-linecap="round"/>
+                    </g>
+
+                    <!-- 弟弟 (穿睡衣揮手準備進房) -->
+                    <g transform="translate(232, 102)">
+                        <rect x="-14" y="34" width="28" height="54" rx="10" fill="#34D399"/>
+                        <!-- 睡衣星星圖案 -->
+                        <circle cx="-4" cy="48" r="2.5" fill="#FEF08A"/>
+                        <circle cx="6" cy="60" r="2.5" fill="#FEF08A"/>
+                        <!-- 揮起的手臂 -->
+                        <path d="M-14 40 L-28 24" stroke="#34D399" stroke-width="8" stroke-linecap="round"/>
+                        <circle cx="-30" cy="22" r="5" fill="#FED7AA"/>
+                        <circle cx="0" cy="18" r="16" fill="#FED7AA"/>
+                        <path d="M-16 14 C-16 0, 16 0, 16 14 Z" fill="#1E293B"/>
+                        <circle cx="-5" cy="17" r="2" fill="#1E293B"/>
+                        <circle cx="5" cy="17" r="2" fill="#1E293B"/>
+                        <path d="M-4 24 Q0 29 4 24" stroke="#9A3412" stroke-width="2" fill="none" stroke-linecap="round"/>
+                    </g>
+                </svg>
+            `,
+
+            // 第二關 第2題：「演唱會開始了，快點進場吧！」媽媽催促我們說（演唱會場館入口）
+            q2_2: () => `
+                <svg viewBox="0 0 360 210" class="w-full max-w-md h-44 sm:h-52 mx-auto rounded-2xl shadow-inner border-2 border-purple-200">
+                    <defs>
+                        <linearGradient id="concertSky" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#3B0764"/>
+                            <stop offset="100%" stop-color="#7E22CE"/>
+                        </linearGradient>
+                    </defs>
+                    <rect width="360" height="210" fill="url(#concertSky)"/>
+                    <!-- 探照燈光束 -->
+                    <polygon points="60,150 20,0 90,0" fill="#FDE047" opacity="0.22"/>
+                    <polygon points="300,150 260,0 330,0" fill="#38BDF8" opacity="0.22"/>
+
+                    <!-- 演唱會場館建築 -->
+                    <path d="M50 155 Q180 45 310 155 Z" fill="#EC4899" stroke="#FBCFE8" stroke-width="3"/>
+                    <!-- 拱形入口大門 -->
+                    <path d="M145 155 L145 105 A35 35 0 0 1 215 105 L215 155 Z" fill="#FEF08A" stroke="#F59E0B" stroke-width="4"/>
+                    <!-- 地板紅地氈 -->
+                    <rect y="155" width="360" height="55" fill="#4C1D95"/>
+                    <polygon points="145,155 215,155 245,210 115,210" fill="#EF4444"/>
+
+                    <!-- 飄浮音符裝飾 (純圖案無文字) -->
+                    <g fill="#FDE047">
+                        <circle cx="85" cy="55" r="6"/>
+                        <rect x="89" y="33" width="3" height="22"/>
+                        <rect x="89" y="33" width="12" height="4"/>
+                        <circle cx="275" cy="50" r="6"/>
+                        <rect x="279" y="28" width="3" height="22"/>
+                        <rect x="279" y="28" width="12" height="4"/>
+                    </g>
+
+                    <!-- 媽媽牽著孩子快步進場 -->
+                    <g transform="translate(115, 92)">
+                        <path d="M-15 38 L15 38 L20 98 L-20 98 Z" fill="#F43F5E"/>
+                        <circle cx="0" cy="20" r="16" fill="#FED7AA"/>
+                        <path d="M-17 20 C-17 2, 17 2, 17 20 Z" fill="#1E293B"/>
+                        <circle cx="-5" cy="19" r="2" fill="#1E293B"/>
+                        <circle cx="5" cy="19" r="2" fill="#1E293B"/>
+                        <ellipse cx="0" cy="27" rx="4" ry="3" fill="#BE123C"/>
+                    </g>
+                    <!-- 小朋友1 -->
+                    <g transform="translate(158, 114)">
+                        <rect x="-11" y="28" width="22" height="46" rx="8" fill="#38BDF8"/>
+                        <circle cx="0" cy="15" r="13" fill="#FED7AA"/>
+                        <path d="M-13 13 C-13 1, 13 1, 13 13 Z" fill="#1E293B"/>
+                        <circle cx="-4" cy="14" r="1.8" fill="#1E293B"/>
+                        <circle cx="4" cy="14" r="1.8" fill="#1E293B"/>
+                    </g>
+                    <!-- 小朋友2 -->
+                    <g transform="translate(195, 118)">
+                        <rect x="-10" y="26" width="20" height="42" rx="8" fill="#FBBF24"/>
+                        <circle cx="0" cy="14" r="12" fill="#FED7AA"/>
+                        <path d="M-12 12 C-12 0, 12 0, 12 12 Z" fill="#451A03"/>
+                        <circle cx="-4" cy="13" r="1.8" fill="#1E293B"/>
+                        <circle cx="4" cy="13" r="1.8" fill="#1E293B"/>
+                    </g>
+                </svg>
+            `,
+
+            // 第三關 第1題：媽媽問：「你明天想到郊外野餐嗎？」（嚴格在家裡客廳詢問，不在郊外）
+            q3_1: () => `
+                <svg viewBox="0 0 360 210" class="w-full max-w-md h-44 sm:h-52 mx-auto rounded-2xl shadow-inner border-2 border-amber-200">
+                    <!-- 溫暖室內客廳牆面與木地板 -->
+                    <rect width="360" height="150" fill="#FEF3C7"/>
+                    <rect y="150" width="360" height="60" fill="#D97706"/>
+                    <line x1="0" y1="170" x2="360" y2="170" stroke="#B45309" stroke-width="2"/>
+                    <line x1="0" y1="190" x2="360" y2="190" stroke="#B45309" stroke-width="2"/>
+
+                    <!-- 客廳窗戶與窗簾 (室內特徵) -->
+                    <rect x="25" y="22" width="85" height="75" rx="6" fill="#BAE6FD" stroke="#FFFFFF" stroke-width="4"/>
+                    <path d="M20 20 L42 20 L34 102 L16 102 Z" fill="#F87171"/>
+                    <path d="M115 20 L93 20 L101 102 L119 102 Z" fill="#F87171"/>
+
+                    <!-- 牆上掛畫 -->
+                    <rect x="255" y="28" width="60" height="45" rx="4" fill="#FFFFFF" stroke="#92400E" stroke-width="3"/>
+                    <circle cx="285" cy="50" r="12" fill="#FBBF24"/>
+
+                    <!-- 客廳沙發 -->
+                    <rect x="45" y="105" width="165" height="55" rx="14" fill="#60A5FA" stroke="#2563EB" stroke-width="3"/>
+                    <rect x="38" y="125" width="18" height="38" rx="8" fill="#3B82F6"/>
+                    <rect x="198" y="125" width="18" height="38" rx="8" fill="#3B82F6"/>
+
+                    <!-- 媽媽坐在家裡沙發上微笑看著孩子 -->
+                    <g transform="translate(115, 76)">
+                        <path d="M-18 38 L18 38 L22 82 L-22 82 Z" fill="#F472B6"/>
+                        <circle cx="0" cy="18" r="18" fill="#FED7AA"/>
+                        <path d="M-19 18 C-19 0, 19 0, 19 18 Z" fill="#451A03"/>
+                        <circle cx="-6" cy="17" r="2.2" fill="#1E293B"/>
+                        <circle cx="6" cy="17" r="2.2" fill="#1E293B"/>
+                        <path d="M-5 25 Q0 30 5 25" stroke="#9A3412" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+                    </g>
+
+                    <!-- 客廳小茶几與水杯 -->
+                    <rect x="165" y="148" width="65" height="12" rx="4" fill="#92400E"/>
+                    <rect x="175" y="160" width="8" height="22" fill="#78350F"/>
+                    <rect x="212" y="160" width="8" height="22" fill="#78350F"/>
+                    <rect x="190" y="136" width="12" height="12" rx="2" fill="#38BDF8"/>
+
+                    <!-- 孩子站在客廳裡開心地看著媽媽 -->
+                    <g transform="translate(268, 95)">
+                        <rect x="-14" y="34" width="28" height="56" rx="10" fill="#34D399"/>
+                        <circle cx="0" cy="16" r="16" fill="#FED7AA"/>
+                        <path d="M-16 14 C-16 -2, 16 -2, 16 14 Z" fill="#1E293B"/>
+                        <circle cx="-5" cy="15" r="2" fill="#1E293B"/>
+                        <circle cx="5" cy="15" r="2" fill="#1E293B"/>
+                        <path d="M-5 22 Q0 28 5 22" stroke="#9A3412" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+                    </g>
+                </svg>
+            `,
+
+            // 第三關 第2題：妹妹跟老師說她知道自己做錯了（學校課室認錯）
+            q3_2: () => `
+                <svg viewBox="0 0 360 210" class="w-full max-w-md h-44 sm:h-52 mx-auto rounded-2xl shadow-inner border-2 border-emerald-200">
+                    <!-- 課室牆壁與地板 -->
+                    <rect width="360" height="155" fill="#ECFDF5"/>
+                    <rect y="155" width="360" height="55" fill="#FDE68A"/>
+                    <!-- 綠色黑板 (無文字) -->
+                    <rect x="45" y="20" width="270" height="90" rx="6" fill="#065F46" stroke="#92400E" stroke-width="6"/>
+                    <rect x="150" y="102" width="45" height="6" rx="2" fill="#FFFFFF"/>
+
+                    <!-- 女老師 (親切溫和) -->
+                    <g transform="translate(130, 72)">
+                        <path d="M-20 42 L20 42 L25 112 L-25 112 Z" fill="#6366F1"/>
+                        <!-- 白色衣領 -->
+                        <polygon points="-10,42 0,56 10,42" fill="#FFFFFF"/>
+                        <circle cx="0" cy="20" r="19" fill="#FED7AA"/>
+                        <path d="M-20 22 C-22 0, 22 0, 20 22 L22 45 L-22 45 Z" fill="#1E293B"/>
+                        <circle cx="0" cy="22" r="17" fill="#FED7AA"/>
+                        <!-- 眼鏡 -->
+                        <circle cx="-6" cy="21" r="5" fill="none" stroke="#334155" stroke-width="1.5"/>
+                        <circle cx="6" cy="21" r="5" fill="none" stroke="#334155" stroke-width="1.5"/>
+                        <line x1="-1" y1="21" x2="1" y2="21" stroke="#334155" stroke-width="1.5"/>
+                        <path d="M-4 30 Q0 34 4 30" stroke="#9A3412" stroke-width="2" fill="none" stroke-linecap="round"/>
+                    </g>
+
+                    <!-- 妹妹 (低頭誠懇認錯) -->
+                    <g transform="translate(225, 98)">
+                        <path d="M-15 34 L15 34 L19 88 L-19 88 Z" fill="#FB7185"/>
+                        <!-- 雙手交握在身前 -->
+                        <circle cx="0" cy="54" r="7" fill="#FED7AA"/>
+                        <circle cx="0" cy="18" r="16" fill="#FED7AA"/>
+                        <!-- 雙馬尾 -->
+                        <circle cx="-18" cy="14" r="7" fill="#451A03"/>
+                        <circle cx="18" cy="14" r="7" fill="#451A03"/>
+                        <path d="M-16 14 C-16 -2, 16 -2, 16 14 Z" fill="#451A03"/>
+                        <!-- 微低頭表情 -->
+                        <path d="M-8 19 Q-5 22 -2 19" stroke="#1E293B" stroke-width="2" fill="none"/>
+                        <path d="M2 19 Q5 22 8 19" stroke="#1E293B" stroke-width="2" fill="none"/>
+                        <circle cx="0" cy="26" r="2.5" fill="#9A3412"/>
+                    </g>
+                </svg>
+            `,
+
+            // 第三關 第3題：姐姐指着手上的禮物，說：「這是舅舅送給我的。」
+            q3_3: () => `
+                <svg viewBox="0 0 360 210" class="w-full max-w-md h-44 sm:h-52 mx-auto rounded-2xl shadow-inner border-2 border-pink-200">
+                    <!-- 粉彩圓點背景 -->
+                    <rect width="360" height="210" fill="#FDF2F8"/>
+                    <circle cx="55" cy="45" r="14" fill="#FBCFE8"/>
+                    <circle cx="305" cy="50" r="18" fill="#FDE68A"/>
+                    <circle cx="75" cy="165" r="16" fill="#BAE6FD"/>
+                    <circle cx="295" cy="160" r="14" fill="#DDD6FE"/>
+
+                    <!-- 姐姐開心地捧著並指著禮物盒 -->
+                    <g transform="translate(155, 42)">
+                        <!-- 身體 -->
+                        <path d="M-26 62 L26 62 L34 155 L-34 155 Z" fill="#A855F7"/>
+                        <!-- 長髮 -->
+                        <path d="M-28 36 C-32 4, 32 4, 28 36 L34 85 L-34 85 Z" fill="#1E293B"/>
+                        <!-- 頭部 -->
+                        <circle cx="0" cy="34" r="24" fill="#FED7AA"/>
+                        <!-- 可愛髮夾 -->
+                        <circle cx="16" cy="16" r="5" fill="#F43F5E"/>
+                        <!-- 彎彎笑眼 -->
+                        <path d="M-11 32 Q-7 26 -3 32" stroke="#1E293B" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                        <path d="M3 32 Q7 26 11 32" stroke="#1E293B" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                        <circle cx="-13" cy="39" r="4" fill="#FB7185" opacity="0.5"/>
+                        <circle cx="13" cy="39" r="4" fill="#FB7185" opacity="0.5"/>
+                        <path d="M-7 44 Q0 52 7 44" stroke="#9A3412" stroke-width="2.5" fill="#FCA5A5" stroke-linecap="round"/>
+                    </g>
+
+                    <!-- 精美蝴蝶結彩色禮物盒 -->
+                    <g transform="translate(185, 118)">
+                        <rect x="0" y="14" width="64" height="52" rx="6" fill="#38BDF8" stroke="#0284C7" stroke-width="3"/>
+                        <rect x="-4" y="6" width="72" height="14" rx="4" fill="#7DD3FC" stroke="#0284C7" stroke-width="3"/>
+                        <!-- 紅絲帶 -->
+                        <rect x="27" y="6" width="10" height="60" fill="#F43F5E"/>
+                        <!-- 蝴蝶結 -->
+                        <ellipse cx="22" cy="2" rx="12" ry="7" transform="rotate(-20 22 2)" fill="#F43F5E"/>
+                        <ellipse cx="42" cy="2" rx="12" ry="7" transform="rotate(20 42 2)" fill="#F43F5E"/>
+                        <circle cx="32" cy="4" r="5" fill="#BE123C"/>
+                    </g>
+
+                    <!-- 姐姐指著禮物的手 -->
+                    <path d="M132 125 Q155 135 178 135" stroke="#FED7AA" stroke-width="11" stroke-linecap="round" fill="none"/>
+                    <circle cx="180" cy="135" r="6" fill="#FED7AA"/>
+                </svg>
+            `,
+
+            // 第四關 挑戰題1：姐姐告訴爸爸她奪得了朗誦比賽冠軍（拿金色獎盃向爸爸報喜，無文字）
+            q4_1: () => `
+                <svg viewBox="0 0 360 210" class="w-full max-w-md h-44 sm:h-52 mx-auto rounded-2xl shadow-inner border-2 border-amber-200">
+                    <!-- 暖色客廳慶祝背景 -->
+                    <rect width="360" height="160" fill="#FFFBEB"/>
+                    <rect y="160" width="360" height="50" fill="#FDE68A"/>
+                    <!-- 彩帶與星星裝飾 -->
+                    <circle cx="60" cy="40" r="5" fill="#F43F5E"/>
+                    <circle cx="300" cy="45" r="6" fill="#3B82F6"/>
+                    <circle cx="180" cy="28" r="5" fill="#10B981"/>
+                    <polygon points="95,25 98,32 105,32 99,37 101,44 95,40 89,44 91,37 85,32 92,32" fill="#FBBF24"/>
+                    <polygon points="265,25 268,32 275,32 269,37 271,44 265,40 259,44 261,37 255,32 262,32" fill="#FBBF24"/>
+
+                    <!-- 姐姐高舉金色獎盃 -->
+                    <g transform="translate(135, 62)">
+                        <path d="M-20 46 L20 46 L26 118 L-26 118 Z" fill="#EC4899"/>
+                        <path d="M-22 24 C-24 0, 24 0, 22 24 L26 62 L-26 62 Z" fill="#1E293B"/>
+                        <circle cx="0" cy="24" r="19" fill="#FED7AA"/>
+                        <path d="M-8 22 Q-5 17 -2 22" stroke="#1E293B" stroke-width="2.2" fill="none"/>
+                        <path d="M2 22 Q5 17 8 22" stroke="#1E293B" stroke-width="2.2" fill="none"/>
+                        <path d="M-6 31 Q0 38 6 31" stroke="#9A3412" stroke-width="2.2" fill="#FCA5A5"/>
+                    </g>
+
+                    <!-- 閃亮金色獎盃 (完全無文字) -->
+                    <g transform="translate(172, 68)">
+                        <path d="M4 0 L32 0 L28 24 C26 34, 10 34, 8 24 Z" fill="#FBBF24" stroke="#D97706" stroke-width="2"/>
+                        <path d="M4 5 C-4 5, -4 18, 6 18" fill="none" stroke="#F59E0B" stroke-width="3"/>
+                        <path d="M32 5 C40 5, 40 18, 30 18" fill="none" stroke="#F59E0B" stroke-width="3"/>
+                        <rect x="15" y="31" width="6" height="10" fill="#D97706"/>
+                        <rect x="8" y="41" width="20" height="7" rx="2" fill="#78350F"/>
+                    </g>
+
+                    <!-- 爸爸微笑鼓掌 -->
+                    <g transform="translate(245, 55)">
+                        <rect x="-20" y="48" width="40" height="78" rx="12" fill="#0EA5E9"/>
+                        <circle cx="0" cy="24" r="21" fill="#FED7AA"/>
+                        <path d="M-21 20 C-21 0, 21 0, 21 20 Z" fill="#1E293B"/>
+                        <path d="M-8 22 Q-5 18 -2 22" stroke="#1E293B" stroke-width="2.2" fill="none"/>
+                        <path d="M2 22 Q5 18 8 22" stroke="#1E293B" stroke-width="2.2" fill="none"/>
+                        <path d="M-6 31 Q0 37 6 31" stroke="#9A3412" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+                        <!-- 鼓掌雙手 -->
+                        <circle cx="-12" cy="75" r="7" fill="#FED7AA"/>
+                        <circle cx="-4" cy="73" r="7" fill="#FED7AA"/>
+                    </g>
+                </svg>
+            `,
+
+            // 第四關 挑戰題2：弟弟問爸爸可不可以陪他觀賞球賽（弟弟抱足球仰頭看爸爸，嚴格無任何對話氣泡與文字）
+            q4_2: () => `
+                <svg viewBox="0 0 360 210" class="w-full max-w-md h-44 sm:h-52 mx-auto rounded-2xl shadow-inner border-2 border-sky-200">
+                    <!-- 明亮家居背景 -->
+                    <rect width="360" height="160" fill="#E0F2FE"/>
+                    <rect y="160" width="360" height="50" fill="#BAE6FD"/>
+                    <!-- 牆面裝飾畫 (幾何圖形無文字) -->
+                    <rect x="40" y="28" width="55" height="42" rx="6" fill="#FFFFFF" stroke="#38BDF8" stroke-width="3"/>
+                    <polygon points="52,60 68,38 84,60" fill="#34D399"/>
+
+                    <!-- 弟弟抱著足球滿懷期待仰望爸爸 -->
+                    <g transform="translate(135, 86)">
+                        <rect x="-16" y="36" width="32" height="58" rx="10" fill="#F97316"/>
+                        <circle cx="0" cy="18" r="18" fill="#FED7AA"/>
+                        <path d="M-18 14 C-18 -2, 18 -2, 18 14 Z" fill="#1E293B"/>
+                        <!-- 期待大眼睛望向爸爸 -->
+                        <circle cx="-4" cy="16" r="2.5" fill="#1E293B"/>
+                        <circle cx="7" cy="16" r="2.5" fill="#1E293B"/>
+                        <circle cx="-3" cy="15" r="0.8" fill="#FFFFFF"/>
+                        <circle cx="8" cy="15" r="0.8" fill="#FFFFFF"/>
+                        <path d="M-3 24 Q2 29 7 24" stroke="#9A3412" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+
+                        <!-- 懷裡的黑白足球 -->
+                        <g transform="translate(12, 54)">
+                            <circle cx="0" cy="0" r="16" fill="#FFFFFF" stroke="#1E293B" stroke-width="2.5"/>
+                            <polygon points="0,-7 6,-2 4,5 -4,5 -6,-2" fill="#1E293B"/>
+                            <line x1="0" y1="-7" x2="0" y2="-15" stroke="#1E293B" stroke-width="2"/>
+                            <line x1="6" y1="-2" x2="14" y2="-5" stroke="#1E293B" stroke-width="2"/>
+                            <line x1="-6" y1="-2" x2="-14" y2="-5" stroke="#1E293B" stroke-width="2"/>
+                            <line x1="4" y1="5" x2="10" y2="12" stroke="#1E293B" stroke-width="2"/>
+                            <line x1="-4" y1="5" x2="-10" y2="12" stroke="#1E293B" stroke-width="2"/>
+                        </g>
+                    </g>
+
+                    <!-- 爸爸微笑低頭看著弟弟 -->
+                    <g transform="translate(225, 52)">
+                        <rect x="-21" y="48" width="42" height="82" rx="14" fill="#2563EB"/>
+                        <circle cx="0" cy="24" r="21" fill="#FED7AA"/>
+                        <path d="M-21 20 C-21 0, 21 0, 21 20 Z" fill="#1E293B"/>
+                        <circle cx="-7" cy="23" r="2.3" fill="#1E293B"/>
+                        <circle cx="5" cy="23" r="2.3" fill="#1E293B"/>
+                        <path d="M-6 32 Q0 38 6 32" stroke="#9A3412" stroke-width="2.3" fill="none" stroke-linecap="round"/>
+                    </g>
+                </svg>
+            `
+        };
+
+        // ==========================================
+        // 4. 題庫與關卡資料設定 (總分 100 分)
+        // ==========================================
+        const QUESTIONS = [
+            // 第二關：句子辨識 (2題 x 10分 = 20分)
+            {
+                id: 'q2_1',
+                stage: 2,
+                stageTitle: '第二關：句子辨識',
+                progressLabel: '第二關 1/2',
+                points: 10,
+                type: 'symbol', // ○ 或 △
+                instruction: '讀讀下列句子，屬於直述句的，點擊「○」；屬於複述句的，點擊「△」。',
+                sentence: '弟弟向爸爸媽媽說晚安，然後回房間睡覺。',
+                illustration: Illustrations.q2_1,
+                options: [
+                    { key: '○', label: '○', subLabel: '直述句', color: 'from-sky-400 to-blue-500' },
+                    { key: '△', label: '△', subLabel: '複述句', color: 'from-emerald-400 to-teal-500' }
+                ],
+                answer: '△',
+                hint: '留意直述句和複述句在標點符號的差別，有助辨識句子。'
+            },
+            {
+                id: 'q2_2',
+                stage: 2,
+                stageTitle: '第二關：句子辨識',
+                progressLabel: '第二關 2/2',
+                points: 10,
+                type: 'symbol',
+                instruction: '讀讀下列句子，屬於直述句的，點擊「○」；屬於複述句的，點擊「△」。',
+                sentence: '「演唱會開始了，快點進場吧！」媽媽催促我們說。',
+                illustration: Illustrations.q2_2,
+                options: [
+                    { key: '○', label: '○', subLabel: '直述句', color: 'from-sky-400 to-blue-500' },
+                    { key: '△', label: '△', subLabel: '複述句', color: 'from-emerald-400 to-teal-500' }
+                ],
+                answer: '○',
+                hint: '留意直述句和複述句在標點符號的差別，有助辨識句子。'
+            },
+
+            // 第三關：句子改寫 (3題 x 20分 = 60分)
+            {
+                id: 'q3_1',
+                stage: 3,
+                stageTitle: '第三關：句子改寫',
+                progressLabel: '第三關 1/3',
+                points: 20,
+                type: 'choice',
+                instruction: '選出正確改寫成複述句的句子。',
+                sentence: '媽媽問：「你明天想到郊外野餐嗎？」',
+                targetBadge: '改為複述句',
+                illustration: Illustrations.q3_1,
+                options: [
+                    { key: 'A', label: 'A. 媽媽問我明天想不想到郊外野餐。' },
+                    { key: 'B', label: 'B. 媽媽問你明天想不想到郊外野餐。' }
+                ],
+                answer: 'A',
+                hint: '留意「你」，應轉換成「我」；「想」改為「想不想」。'
+            },
+            {
+                id: 'q3_2',
+                stage: 3,
+                stageTitle: '第三關：句子改寫',
+                progressLabel: '第三關 2/3',
+                points: 20,
+                type: 'choice',
+                instruction: '選出正確改寫成直述句的句子。',
+                sentence: '妹妹跟老師說她知道自己做錯了。',
+                targetBadge: '改為直述句',
+                illustration: Illustrations.q3_2,
+                options: [
+                    { key: 'A', label: 'A. 妹妹說：「老師，她知道自己做錯了。」' },
+                    { key: 'B', label: 'B. 妹妹說：「老師，我知道自己做錯了。」' }
+                ],
+                answer: 'B',
+                hint: '留意「她」，應轉換成「我」。'
+            },
+            {
+                id: 'q3_3',
+                stage: 3,
+                stageTitle: '第三關：句子改寫',
+                progressLabel: '第三關 3/3',
+                points: 20,
+                type: 'choice',
+                instruction: '選出正確改寫成複述句的句子。',
+                sentence: '姐姐指着手上的禮物，說：「這是舅舅送給我的。」',
+                targetBadge: '改為複述句',
+                illustration: Illustrations.q3_3,
+                options: [
+                    { key: 'A', label: 'A. 姐姐指着手上的禮物，說那是舅舅送給她的。' },
+                    { key: 'B', label: 'B. 姐姐指着手上的禮物，說那是舅舅送給我的。' },
+                    { key: 'C', label: 'C. 姐姐指着手上的禮物，說這是舅舅送給我的。' }
+                ],
+                answer: 'A',
+                hint: '留意「這」，應轉換成「那」；「我」應轉換成「她」。'
+            },
+
+            // 第四關：終極挑戰 (2題 x 10分 = 20分)
+            {
+                id: 'q4_1',
+                stage: 4,
+                stageTitle: '第四關：終極挑戰',
+                progressLabel: '第四關 1/2',
+                points: 10,
+                type: 'choice',
+                instruction: '挑戰題：選出正確改寫成直述句的句子。',
+                sentence: '姐姐告訴爸爸她奪得了朗誦比賽冠軍。',
+                targetBadge: '改為直述句',
+                illustration: Illustrations.q4_1,
+                options: [
+                    { key: 'A', label: 'A. 姐姐對爸爸說：「我奪得了朗誦比賽冠軍。」' },
+                    { key: 'B', label: 'B. 姐姐對爸爸說：「她奪得了朗誦比賽冠軍。」' },
+                    { key: 'C', label: 'C. 姐姐對爸爸說：「他奪得了朗誦比賽冠軍。」' }
+                ],
+                answer: 'A',
+                hint: '留意「她」，應轉換成「我」。'
+            },
+            {
+                id: 'q4_2',
+                stage: 4,
+                stageTitle: '第四關：終極挑戰',
+                progressLabel: '第四關 2/2',
+                points: 10,
+                type: 'choice',
+                instruction: '挑戰題：選出正確改寫成直述句的句子。',
+                sentence: '弟弟問爸爸可不可以陪他觀賞球賽。',
+                targetBadge: '改為直述句',
+                illustration: Illustrations.q4_2,
+                options: [
+                    { key: 'A', label: 'A. 弟弟問爸爸：「你可不可以陪他觀賞球賽？」' },
+                    { key: 'B', label: 'B. 弟弟問爸爸：「你可以陪我觀賞球賽嗎？」' },
+                    { key: 'C', label: 'C. 弟弟問爸爸：「我可以觀賞球賽嗎？」' }
+                ],
+                answer: 'B',
+                hint: '留意「他」，應轉換成「我」；「可不可以」，應轉換成「可以……嗎？」'
+            }
+        ];
+
+        // ==========================================
+        // 5. 遊戲核心狀態與控制邏輯
+        // ==========================================
+        const GameState = {
+            screen: 'intro', // 'intro' | 'quiz' | 'summary'
+            currentIndex: 0,
+            score: 0,
+            isAnsweredCorrectly: false,
+            wrongAttempts: 0,
+            firstTryCorrectCount: 0,
+            retryCorrectCount: 0
+        };
+
+        const container = document.getElementById('game-container');
+        const scoreDisplay = document.getElementById('score-display');
+        const progressText = document.getElementById('progress-text');
+        const stageSubtitle = document.getElementById('stage-subtitle');
+
+        // 更新頂部狀態列
+        function updateHeader() {
+            scoreDisplay.textContent = GameState.score;
+            if (GameState.screen === 'intro') {
+                stageSubtitle.textContent = '第一關：知識重溫';
+                progressText.textContent = '第一關：重溫';
+            } else if (GameState.screen === 'quiz') {
+                const q = QUESTIONS[GameState.currentIndex];
+                stageSubtitle.textContent = `${q.stageTitle}（本題 ${q.points} 分）`;
+                progressText.textContent = q.progressLabel;
+            } else if (GameState.screen === 'summary') {
+                stageSubtitle.textContent = '挑戰完成！';
+                progressText.textContent = '全部通關 🎉';
+            }
+        }
+
+        // 渲染第一關：知識重溫
+        function renderIntro() {
+            GameState.screen = 'intro';
+            updateHeader();
+
+            const introFullSpeech = '大家好，我是文彥博，讓我們重溫什麼是直述句和複述句吧！直述句：直接引述別人說話的句子，句子會加上冒號和引號。複述句：以第三者的角度複述別人說話的句子，句末多用句號。';
+
+            container.innerHTML = `
+                <div class="game-card bg-white/95 rounded-[2rem] p-6 sm:p-10 w-full animate-pop-in">
+                    <div class="inline-block bg-amber-100 text-amber-800 font-black px-4 py-1.5 rounded-full text-sm sm:text-base mb-4 border border-amber-300">
+                        📚 第一關：知識重溫
+                    </div>
+
+                    <div class="flex flex-col md:flex-row items-center gap-6 sm:gap-8">
+                        <!-- 文彥博角色插畫 -->
+                        <div class="flex-shrink-0 text-center">
+                            ${Illustrations.wenYanbo()}
+                            <span class="inline-block mt-2 bg-sky-100 text-sky-900 font-black px-4 py-1 rounded-full text-sm border border-sky-200">
+                                小神童：文彥博
+                            </span>
+                        </div>
+
+                        <!-- 對話框與重點重溫 -->
+                        <div class="flex-grow space-y-4">
+                            <div class="bg-sky-50 border-2 border-sky-200 rounded-3xl p-5 relative">
+                                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                                    <p class="text-lg sm:text-xl font-bold text-sky-950 leading-relaxed">
+                                        「大家好，我是文彥博，讓我們重溫什麼是直述句和複述句吧！」
+                                    </p>
+                                    <div class="flex items-center gap-2 flex-shrink-0">
+                                        <button onclick="VoiceReader.speak('${introFullSpeech}', 'zh-HK', this)"
+                                            class="voice-btn bg-sky-500 hover:bg-sky-600 active:scale-95 text-white px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-1">
+                                            <span>🔊</span>
+                                            <span>廣東話</span>
+                                        </button>
+                                        <button onclick="VoiceReader.speak('${introFullSpeech}', 'zh-CN', this)"
+                                            class="voice-btn bg-indigo-500 hover:bg-indigo-600 active:scale-95 text-white px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-1">
+                                            <span>🔊</span>
+                                            <span>普通話</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <!-- 直述句卡片 -->
+                                <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-4 shadow-sm">
+                                    <div class="flex items-center gap-2 mb-2">
+                                        <span class="w-8 h-8 rounded-xl bg-amber-400 text-white font-black flex items-center justify-center text-lg">○</span>
+                                        <h3 class="text-lg sm:text-xl font-black text-amber-900">直述句</h3>
+                                    </div>
+                                    <p class="text-slate-700 font-medium text-sm sm:text-base leading-relaxed">
+                                        直接引述別人說話的句子，句子會加上<span class="font-black text-amber-700 bg-amber-200/70 px-1.5 py-0.5 rounded">冒號（：）</span>和<span class="font-black text-amber-700 bg-amber-200/70 px-1.5 py-0.5 rounded">引號（「」）</span>。
+                                    </p>
+                                </div>
+
+                                <!-- 複述句卡片 -->
+                                <div class="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-4 shadow-sm">
+                                    <div class="flex items-center gap-2 mb-2">
+                                        <span class="w-8 h-8 rounded-xl bg-emerald-500 text-white font-black flex items-center justify-center text-lg">△</span>
+                                        <h3 class="text-lg sm:text-xl font-black text-emerald-900">複述句</h3>
+                                    </div>
+                                    <p class="text-slate-700 font-medium text-sm sm:text-base leading-relaxed">
+                                        以第三者的角度複述別人說話的句子，句末多用<span class="font-black text-emerald-700 bg-emerald-200/70 px-1.5 py-0.5 rounded">句號（。）</span>。
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 開始按鈕 -->
+                    <div class="mt-8 text-center">
+                        <button onclick="startQuiz()"
+                            class="btn-candy bg-gradient-to-r from-orange-400 to-amber-500 hover:from-orange-500 hover:to-amber-600 text-white text-xl sm:text-2xl font-black px-10 py-4 rounded-full tracking-wider">
+                            準備好了！🚀
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        // 開始進入第二關
+        function startQuiz() {
+            SoundFX.playClick();
+            window.speechSynthesis.cancel();
+            GameState.screen = 'quiz';
+            GameState.currentIndex = 0;
+            GameState.score = 0;
+            GameState.firstTryCorrectCount = 0;
+            GameState.retryCorrectCount = 0;
+            renderQuestion();
+        }
+
+        // 渲染當前題目（一題一頁）
+        function renderQuestion() {
+            const q = QUESTIONS[GameState.currentIndex];
+            GameState.isAnsweredCorrectly = false;
+            GameState.wrongAttempts = 0;
+            updateHeader();
+
+            // 判斷關卡徽章顏色
+            let badgeColor = 'bg-sky-100 text-sky-800 border-sky-300';
+            if (q.stage === 3) badgeColor = 'bg-purple-100 text-purple-800 border-purple-300';
+            if (q.stage === 4) badgeColor = 'bg-rose-100 text-rose-800 border-rose-300';
+
+            // 選項 HTML 生成
+            let optionsHTML = '';
+            if (q.type === 'symbol') {
+                optionsHTML = `
+                    <div class="grid grid-cols-2 gap-4 sm:gap-6 max-w-lg mx-auto mt-5">
+                        ${q.options.map(opt => `
+                            <button id="opt-${opt.key}" onclick="handleAnswer('${opt.key}')"
+                                class="btn-candy bg-gradient-to-b ${opt.color} text-white rounded-3xl p-5 sm:p-6 flex flex-col items-center justify-center gap-1 border-4 border-white shadow-lg">
+                                <span class="text-5xl sm:text-6xl font-black leading-none">${opt.label}</span>
+                                <span class="text-base sm:text-lg font-bold opacity-95 mt-1">${opt.subLabel}</span>
+                            </button>
+                        `).join('')}
+                    </div>
+                `;
+            } else {
+                optionsHTML = `
+                    <div class="flex flex-col gap-3 mt-5">
+                        ${q.options.map(opt => `
+                            <button id="opt-${opt.key}" onclick="handleAnswer('${opt.key}')"
+                                class="btn-candy w-full text-left bg-white hover:bg-sky-50 border-3 border-slate-200 hover:border-sky-400 text-slate-800 font-bold text-base sm:text-xl px-5 py-4 rounded-2xl transition flex items-center justify-between gap-3">
+                                <span>${opt.label}</span>
+                                <span class="status-icon text-2xl"></span>
+                            </button>
+                        `).join('')}
+                    </div>
+                `;
+            }
+
+            container.innerHTML = `
+                <div id="question-card" class="game-card bg-white/95 rounded-[2rem] p-5 sm:p-8 w-full animate-pop-in">
+                    <!-- 頂部關卡標籤與作答指示 -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <span class="inline-flex items-center gap-1.5 px-4 py-1 rounded-full text-sm sm:text-base font-black border ${badgeColor}">
+                            🎯 ${q.stageTitle}（${q.points} 分）
+                        </span>
+                        <span class="text-xs sm:text-sm font-bold text-amber-700 bg-amber-50 px-3 py-1 rounded-full border border-amber-200">
+                            💡 首次答對才計算分數喔！
+                        </span>
+                    </div>
+
+                    <p class="text-slate-600 font-bold text-sm sm:text-base mb-4">
+                        ${q.instruction}
+                    </p>
+
+                    <!-- 題目情境彩色插圖 (無任何文字提示) -->
+                    <div class="mb-5">
+                        ${q.illustration()}
+                    </div>
+
+                    <!-- 題目句子框 + 緊貼的任務標籤（改為直述句/改為複述句） + 廣東話與普通話發音按鈕 -->
+                    <div class="bg-amber-50/90 border-2 border-amber-300 rounded-3xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-sm">
+                        <div class="flex flex-wrap items-center gap-2 text-xl sm:text-2xl font-black text-slate-900 leading-snug tracking-wide">
+                            <span>${q.sentence}</span>
+                            ${q.targetBadge ? `
+                                <span class="inline-flex items-center bg-gradient-to-r from-rose-500 to-orange-500 text-white font-black px-3.5 py-1 rounded-2xl text-sm sm:text-base shadow-sm border-2 border-white">
+                                    （${q.targetBadge}）
+                                </span>
+                            ` : ''}
+                        </div>
+                        <div class="flex items-center gap-2 flex-shrink-0">
+                            <button onclick="VoiceReader.speak('${q.sentence.replace(/'/g, "\\'")}', 'zh-HK', this)"
+                                class="voice-btn bg-sky-500 hover:bg-sky-600 active:scale-95 text-white font-bold px-3.5 py-2 rounded-2xl text-sm sm:text-base flex items-center gap-1.5 shadow transition">
+                                <span>🔊</span>
+                                <span>廣東話</span>
+                            </button>
+                            <button onclick="VoiceReader.speak('${q.sentence.replace(/'/g, "\\'")}', 'zh-CN', this)"
+                                class="voice-btn bg-indigo-500 hover:bg-indigo-600 active:scale-95 text-white font-bold px-3.5 py-2 rounded-2xl text-sm sm:text-base flex items-center gap-1.5 shadow transition">
+                                <span>🔊</span>
+                                <span>普通話</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 選項作答區 -->
+                    <div id="options-area">
+                        ${optionsHTML}
+                    </div>
+
+                    <!-- 提示與回饋訊息區 -->
+                    <div id="feedback-area" class="mt-5 hidden"></div>
+                </div>
+            `;
+        }
+
+        // 處理學生作答
+        function handleAnswer(selectedKey) {
+            if (GameState.isAnsweredCorrectly) return;
+
+            const q = QUESTIONS[GameState.currentIndex];
+            const feedbackArea = document.getElementById('feedback-area');
+            const selectedBtn = document.getElementById(`opt-${selectedKey}`);
+            const card = document.getElementById('question-card');
+
+            if (selectedKey === q.answer) {
+                // 答對了！判斷是否為首次答對
+                GameState.isAnsweredCorrectly = true;
+                const isFirstTry = (GameState.wrongAttempts === 0);
+
+                if (isFirstTry) {
+                    GameState.score += q.points;
+                    GameState.firstTryCorrectCount++;
+                    fireConfetti();
+                } else {
+                    GameState.retryCorrectCount++;
+                }
+
+                updateHeader();
+                SoundFX.playCorrect();
+
+                // 鎖定所有按鈕並標記正確選項
+                document.querySelectorAll('#options-area button').forEach(btn => {
+                    btn.disabled = true;
+                    if (btn.id !== `opt-${selectedKey}`) {
+                        btn.classList.add('opacity-45');
+                    }
+                });
+
+                if (q.type === 'choice') {
+                    selectedBtn.classList.remove('bg-white', 'border-slate-200');
+                    selectedBtn.classList.add('bg-emerald-500', 'text-white', 'border-emerald-600');
+                    const icon = selectedBtn.querySelector('.status-icon');
+                    if (icon) icon.textContent = '✅';
+                } else {
+                    selectedBtn.classList.add('ring-4', 'ring-amber-300', 'scale-105');
+                }
+
+                const isLastQuestion = GameState.currentIndex === QUESTIONS.length - 1;
+                const nextBtnText = isLastQuestion ? '查看總成績 🏆' : '下一題 ➡️';
+
+                // 根據是否為補答顯示不同的得分回饋
+                const feedbackStyle = isFirstTry
+                    ? 'bg-emerald-50 border-emerald-400'
+                    : 'bg-sky-50 border-sky-400';
+                const feedbackIcon = isFirstTry ? '🌟' : '👍';
+                const feedbackTitle = isFirstTry
+                    ? '<p class="text-lg sm:text-xl font-black text-emerald-800">太棒了！一次就答對了！</p>'
+                    : '<p class="text-lg sm:text-xl font-black text-sky-900">補答正確！你學會了！</p>';
+                const feedbackSub = isFirstTry
+                    ? `<p class="text-sm sm:text-base font-bold text-emerald-700">獲得 +${q.points} 分！</p>`
+                    : `<p class="text-sm sm:text-base font-bold text-sky-700">本題因曾答錯，獲得 0 分，繼續加油！</p>`;
+
+                feedbackArea.classList.remove('hidden');
+                feedbackArea.innerHTML = `
+                    <div class="${feedbackStyle} border-2 rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4 animate-pop-in">
+                        <div class="flex items-center gap-3">
+                            <span class="text-3xl sm:text-4xl">${feedbackIcon}</span>
+                            <div>
+                                ${feedbackTitle}
+                                ${feedbackSub}
+                            </div>
+                        </div>
+                        <button onclick="nextQuestion()"
+                            class="btn-candy w-full sm:w-auto bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-black text-lg sm:text-xl px-8 py-3 rounded-2xl">
+                            ${nextBtnText}
+                        </button>
+                    </div>
+                `;
+            } else {
+                // 答錯了：不立即給答案，顯示作答提示，並標記本題已失誤（補答不計分）
+                GameState.wrongAttempts++;
+                SoundFX.playWrong();
+
+                // 卡片晃動特效
+                card.classList.remove('animate-shake');
+                void card.offsetWidth; // 觸發重繪
+                card.classList.add('animate-shake');
+
+                // 標記該錯誤按鈕為暫時禁用，避免重複誤按
+                selectedBtn.disabled = true;
+                selectedBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                if (q.type === 'choice') {
+                    selectedBtn.classList.add('bg-rose-50', 'border-rose-300', 'text-rose-800');
+                    const icon = selectedBtn.querySelector('.status-icon');
+                    if (icon) icon.textContent = '❌';
+                }
+
+                feedbackArea.classList.remove('hidden');
+                feedbackArea.innerHTML = `
+                    <div class="bg-amber-50 border-2 border-amber-400 rounded-3xl p-4 sm:p-5 flex items-start gap-3 animate-pop-in shadow-sm">
+                        <span class="text-2xl sm:text-3xl flex-shrink-0">💡</span>
+                        <div>
+                            <p class="text-base sm:text-lg font-black text-amber-900">再想一想，你可以的！（提示：補答正確將不計分數）</p>
+                            <p class="text-sm sm:text-base font-bold text-amber-800 mt-1">
+                                作答提示：${q.hint}
+                            </p>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        // 進入下一題或結算畫面
+        function nextQuestion() {
+            SoundFX.playClick();
+            window.speechSynthesis.cancel();
+            if (GameState.currentIndex < QUESTIONS.length - 1) {
+                GameState.currentIndex++;
+                renderQuestion();
+            } else {
+                renderSummary();
+            }
+        }
+
+        // 渲染最終總分結算畫面
+        function renderSummary() {
+            GameState.screen = 'summary';
+            updateHeader();
+            SoundFX.playFanfare();
+            fireConfetti();
+            setTimeout(fireConfetti, 600);
+
+            let comment = '你已經完全掌握直述句和複述句的轉換秘訣了，真是太厲害了！';
+            if (GameState.score < 100 && GameState.score >= 80) {
+                comment = '表現非常優秀！你對直述句和複述句有很深入的理解喔！';
+            } else if (GameState.score < 80 && GameState.score >= 50) {
+                comment = '表現不錯！注意看清提示與人稱轉換，下次一定能拿滿分！';
+            } else if (GameState.score < 50) {
+                comment = '順利完成所有關卡！多練習幾次，你一定能成為語文小神童！';
+            }
+
+            container.innerHTML = `
+                <div class="game-card bg-white/95 rounded-[2rem] p-6 sm:p-10 w-full text-center animate-pop-in">
+                    <div class="inline-block bg-amber-100 text-amber-800 font-black px-5 py-1.5 rounded-full text-base sm:text-lg mb-4 border border-amber-300">
+                        🏆 挑戰大成功！
+                    </div>
+
+                    <div class="my-2">
+                        ${Illustrations.wenYanbo()}
+                    </div>
+
+                    <h2 class="text-2xl sm:text-4xl font-black text-sky-950 mt-2">
+                        恭喜你完成所有挑戰！
+                    </h2>
+
+                    <!-- 總分展示牌與答題統計 -->
+                    <div class="my-6 max-w-lg mx-auto bg-gradient-to-br from-amber-50 to-orange-100 border-4 border-amber-300 rounded-3xl p-6 shadow-inner">
+                        <p class="text-base sm:text-lg font-bold text-amber-900">你的最終總分</p>
+                        <div class="text-5xl sm:text-6xl font-black text-orange-600 my-2">
+                            ${GameState.score} <span class="text-2xl sm:text-3xl text-amber-800">/ 100 分</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3 mt-4 pt-4 border-t-2 border-amber-200/80 text-sm sm:text-base font-bold">
+                            <div class="bg-white/80 rounded-2xl py-2 px-3 text-emerald-700 border border-emerald-200">
+                                ✅ 首次答對：${GameState.firstTryCorrectCount} 題
+                            </div>
+                            <div class="bg-white/80 rounded-2xl py-2 px-3 text-sky-700 border border-sky-200">
+                                🔄 補答正確：${GameState.retryCorrectCount} 題
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 文彥博鼓勵評語 -->
+                    <div class="max-w-xl mx-auto bg-sky-50 border-2 border-sky-200 rounded-2xl p-4 sm:p-5 mb-8">
+                        <p class="text-base sm:text-lg font-bold text-sky-900">
+                            文彥博：「${comment}」
+                        </p>
+                    </div>
+
+                    <!-- 重新挑戰按鈕 -->
+                    <button onclick="renderIntro()"
+                        class="btn-candy bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white text-xl sm:text-2xl font-black px-10 py-4 rounded-full tracking-wider">
+                        再玩一次 🔄
+                    </button>
+                </div>
+            `;
+        }
+
+        // ==========================================
+        // 6. 彩帶慶祝粒子特效
+        // ==========================================
+        const confettiCanvas = document.getElementById('confetti-canvas');
+        const ctx = confettiCanvas.getContext('2d');
+        let particles = [];
+        let animFrameId = null;
+
+        function resizeCanvas() {
+            confettiCanvas.width = window.innerWidth;
+            confettiCanvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function fireConfetti() {
+            const colors = ['#F43F5E', '#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#EC4899'];
+            for (let i = 0; i < 65; i++) {
+                particles.push({
+                    x: confettiCanvas.width / 2 + (Math.random() - 0.5) * 200,
+                    y: confettiCanvas.height / 2,
+                    vx: (Math.random() - 0.5) * 14,
+                    vy: (Math.random() - 1) * 14 - 4,
+                    size: Math.random() * 8 + 5,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    rotation: Math.random() * 360,
+                    vRot: (Math.random() - 0.5) * 10,
+                    gravity: 0.35,
+                    life: 100
+                });
+            }
+            if (!animFrameId) animateConfetti();
+        }
+
+        function animateConfetti() {
+            ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+            particles.forEach((p, idx) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += p.gravity;
+                p.rotation += p.vRot;
+                p.life--;
+
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate((p.rotation * Math.PI) / 180);
+                ctx.fillStyle = p.color;
+                ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+                ctx.restore();
+            });
+            particles = particles.filter(p => p.life > 0);
+            if (particles.length > 0) {
+                animFrameId = requestAnimationFrame(animateConfetti);
+            } else {
+                animFrameId = null;
+            }
+        }
+
+        // 啟動遊戲畫面
+        window.onload = function() {
+            renderIntro();
+        };
+    </script>
+</body>
+</html>
